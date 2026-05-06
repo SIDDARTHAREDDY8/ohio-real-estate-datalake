@@ -1,0 +1,25 @@
+# Copy to ~/.dbt/profiles.yml (dbt looks there by default)
+# OR set DBT_PROFILES_DIR=./dbt and keep this file as profiles.yml (gitignored).
+
+ohio_realestate:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('POSTGRES_HOST', 'localhost') }}"
+      port: 5432
+      user: "{{ env_var('POSTGRES_USER', 'ohio') }}"
+      pass: "{{ env_var('POSTGRES_PASSWORD', 'ohio_pass') }}"
+      dbname: "{{ env_var('POSTGRES_DB', 'ohio_realestate') }}"
+      schema: staging           # default output schema; overridden per-model above
+      threads: 4
+
+    prod:
+      type: postgres
+      host: "{{ env_var('PROD_POSTGRES_HOST') }}"
+      port: 5432
+      user: "{{ env_var('PROD_POSTGRES_USER') }}"
+      pass: "{{ env_var('PROD_POSTGRES_PASSWORD') }}"
+      dbname: ohio_realestate
+      schema: staging
+      threads: 4

@@ -1,0 +1,82 @@
+name: dbt CI
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'dbt/**'
+      - 'src/**'
+      - 'requirements.txt'
+  pull_request:
+    branches: [main]
+
+jobs:
+  dbt-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: ohio
+          POSTGRES_PASSWORD: ohio_pass
+          POSTGRES_DB: ohio_realestate
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          pip install dbt-postgres==1.7.4 pandas psycopg2-binary sqlalchemy==1.4.51
+
+      - name: Initialize DB schema
+        env:
+          PGPASSWORD: ohio_pass
+        run: |
+          psql -h localhost -U ohio -d ohio_realestate -f init-db.sql
+
+      - name: Seed sample data
+        env:
+          DATABASE_URL: postgresql://ohio:ohio_pass@localhost:5432/ohio_realestate
+        run: |
+          python -c "
+          from src.extract import generate_sample_data
+          from src.load import load_to_postgres
+          df = generate_sample_data()
+          load_to_postgres(df)
+          print(f'Seeded {len(df)} rows')
+          "
+
+      - name: dbt run
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_USER: ohio
+          POSTGRES_PASSWORD: ohio_pass
+          POSTGRES_DB: ohio_realestate
+          DBT_PROFILES_DIR: ./dbt
+        run: |
+          cd dbt && dbt run --profiles-dir . --target dev
+
+      - name: dbt test
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_USER: ohio
+          POSTGRES_PASSWORD: ohio_pass
+          POSTGRES_DB: ohio_realestate
+          DBT_PROFILES_DIR: ./dbt
+        run: |
+          cd dbt && dbt test --profiles-dir . --target dev
